@@ -1,0 +1,260 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import {
+  PageClickParamsSchema,
+  PageOpenParamsSchema,
+  PagePressParamsSchema,
+  PageScreenshotParamsSchema,
+  PageScrollParamsSchema,
+  PageSnapshotParamsSchema,
+  PageTypeParamsSchema,
+  ProtocolError,
+  SessionCloseParamsSchema,
+  SessionCreateParamsSchema,
+  SessionHandoffParamsSchema,
+  SessionListParamsSchema,
+  SessionResumeParamsSchema,
+  type RpcMethod,
+  type RpcResultMap,
+} from "./protocol.js";
+import type { RpcRequestOf, RpcTransport } from "./transport.js";
+
+export interface CreateMcpServerOptions {
+  readonly transport: RpcTransport;
+  readonly name?: string;
+  readonly version?: string;
+}
+
+function toSuccessResult<M extends RpcMethod>(data: RpcResultMap[M]): CallToolResult {
+  return {
+    content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+    structuredContent: data,
+  };
+}
+
+function toErrorResult(err: unknown): CallToolResult {
+  const error =
+    err instanceof ProtocolError
+      ? err.toRpcError()
+      : { code: "BACKEND_ERROR" as const, message: err instanceof Error ? err.message : String(err) };
+  return {
+    isError: true,
+    content: [{ type: "text", text: JSON.stringify({ error }, null, 2) }],
+  };
+}
+
+async function forward<M extends RpcMethod>(
+  transport: RpcTransport,
+  payload: RpcRequestOf<M>,
+): Promise<CallToolResult> {
+  try {
+    const result = await transport.request(payload);
+    return toSuccessResult(result);
+  } catch (err) {
+    return toErrorResult(err);
+  }
+}
+
+export function createMcpServer(options: CreateMcpServerOptions): McpServer {
+  const { transport } = options;
+  const server = new McpServer({
+    name: options.name ?? "ego-browser-mcp",
+    version: options.version ?? "0.1.0",
+  });
+
+  server.registerTool(
+    "session_create",
+    {
+      title: "Create browser session",
+      description: "Create a new ego-browser task space session owned by the desktop worker.",
+      inputSchema: SessionCreateParamsSchema,
+    },
+    async (args) => {
+      const parsed = SessionCreateParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      return forward(transport, { method: "session.create", params: parsed.data });
+    },
+  );
+
+  server.registerTool(
+    "session_list",
+    {
+      title: "List browser sessions",
+      description: "List sessions tracked by the desktop worker (active and handoff by default).",
+      inputSchema: SessionListParamsSchema,
+    },
+    async (args) => {
+      const parsed = SessionListParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      return forward(transport, { method: "session.list", params: parsed.data });
+    },
+  );
+
+  server.registerTool(
+    "session_handoff",
+    {
+      title: "Hand off browser session",
+      description:
+        "Pause agent control and hand the session to the human user (e.g. login, MFA, CAPTCHA). Live desktop takeover is not yet end-to-end verified.",
+      inputSchema: SessionHandoffParamsSchema,
+    },
+    async (args) => {
+      const parsed = SessionHandoffParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      return forward(transport, { method: "session.handoff", params: parsed.data });
+    },
+  );
+
+  server.registerTool(
+    "session_resume",
+    {
+      title: "Resume browser session",
+      description:
+        "Take back control of a handed-off session and refresh its open page list. Live desktop takeover is not yet end-to-end verified.",
+      inputSchema: SessionResumeParamsSchema,
+    },
+    async (args) => {
+      const parsed = SessionResumeParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      return forward(transport, { method: "session.resume", params: parsed.data });
+    },
+  );
+
+  server.registerTool(
+    "session_close",
+    {
+      title: "Close browser session",
+      description: "Finish and close a browser session on the desktop worker. Idempotent on already-closed sessions.",
+      inputSchema: SessionCloseParamsSchema,
+    },
+    async (args) => {
+      const parsed = SessionCloseParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      return forward(transport, { method: "session.close", params: parsed.data });
+    },
+  );
+
+  server.registerTool(
+    "page_open",
+    {
+      title: "Open URL in page",
+      description: "Navigate an existing page or open a new page to an http/https URL within a session.",
+      inputSchema: PageOpenParamsSchema,
+    },
+    async (args) => {
+      const parsed = PageOpenParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      return forward(transport, { method: "page.open", params: parsed.data });
+    },
+  );
+
+  server.registerTool(
+    "page_snapshot",
+    {
+      title: "Snapshot page",
+      description: "Capture an accessibility/text snapshot of a page (viewport, full_page, or subtree with root ref).",
+      inputSchema: PageSnapshotParamsSchema,
+    },
+    async (args) => {
+      const parsed = PageSnapshotParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      return forward(transport, { method: "page.snapshot", params: parsed.data });
+    },
+  );
+
+  server.registerTool(
+    "page_click",
+    {
+      title: "Click element",
+      description: "Click a single matching ref or selector on a page.",
+      inputSchema: PageClickParamsSchema,
+    },
+    async (args) => {
+      const parsed = PageClickParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      return forward(transport, { method: "page.click", params: parsed.data });
+    },
+  );
+
+  server.registerTool(
+    "page_type",
+    {
+      title: "Type into element",
+      description: "Fill an input element matching a ref or selector with text.",
+      inputSchema: PageTypeParamsSchema,
+    },
+    async (args) => {
+      const parsed = PageTypeParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      return forward(transport, { method: "page.type", params: parsed.data });
+    },
+  );
+
+  server.registerTool(
+    "page_press",
+    {
+      title: "Press key",
+      description: "Press a keyboard key or shortcut combination on the active page.",
+      inputSchema: PagePressParamsSchema,
+    },
+    async (args) => {
+      const parsed = PagePressParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      return forward(transport, { method: "page.press", params: parsed.data });
+    },
+  );
+
+  server.registerTool(
+    "page_scroll",
+    {
+      title: "Scroll page",
+      description: "Scroll the page by mouse wheel deltas (CSS pixels).",
+      inputSchema: PageScrollParamsSchema,
+    },
+    async (args) => {
+      const parsed = PageScrollParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      return forward(transport, { method: "page.scroll", params: parsed.data });
+    },
+  );
+
+  server.registerTool(
+    "page_screenshot",
+    {
+      title: "Screenshot page",
+      description: "Capture a PNG screenshot of a page and return its path and byte size.",
+      inputSchema: PageScreenshotParamsSchema,
+    },
+    async (args) => {
+      const parsed = PageScreenshotParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      return forward(transport, { method: "page.screenshot", params: parsed.data });
+    },
+  );
+
+  return server;
+}
