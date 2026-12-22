@@ -311,6 +311,43 @@ export const PageScreenshotParamsSchema = z.strictObject({
   outputPath: z.string().trim().min(1).max(1024).optional(),
 });
 
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+const UPLOAD_FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._ -]{0,127}$/;
+const WINDOWS_RESERVED_NAME_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+
+export const UploadFileNameSchema = z
+  .string()
+  .refine(
+    (value) =>
+      UPLOAD_FILENAME_RE.test(value) &&
+      !value.includes("..") &&
+      !WINDOWS_RESERVED_NAME_RE.test(value),
+    {
+      message: "Invalid fileName (expected safe basename, 1-128 chars, no path separators or '..')",
+    },
+  );
+
+export const UploadModeSchema = z.enum(["input", "chooser"]);
+export type UploadMode = z.infer<typeof UploadModeSchema>;
+
+export const PageUploadParamsSchema = z.strictObject({
+  sessionId: SessionIdSchema,
+  pageId: PageIdSchema,
+  target: z.string().trim().min(1).max(512),
+  fileName: UploadFileNameSchema,
+  data: z.string().min(1).max(Math.ceil((MAX_UPLOAD_BYTES * 4) / 3) + 4),
+  mode: UploadModeSchema.optional(),
+});
+
+export const PageUploadToolParamsSchema = z.strictObject({
+  sessionId: SessionIdSchema,
+  pageId: PageIdSchema,
+  target: z.string().trim().min(1).max(512),
+  filePath: z.string().trim().min(1).max(1024),
+  mode: UploadModeSchema.optional(),
+});
+
 export const RpcRequestSchema = z.discriminatedUnion("method", [
   z.strictObject({ method: z.literal("session.create"), params: SessionCreateParamsSchema }),
   z.strictObject({ method: z.literal("session.list"), params: SessionListParamsSchema }),
@@ -324,6 +361,7 @@ export const RpcRequestSchema = z.discriminatedUnion("method", [
   z.strictObject({ method: z.literal("page.press"), params: PagePressParamsSchema }),
   z.strictObject({ method: z.literal("page.scroll"), params: PageScrollParamsSchema }),
   z.strictObject({ method: z.literal("page.screenshot"), params: PageScreenshotParamsSchema }),
+  z.strictObject({ method: z.literal("page.upload"), params: PageUploadParamsSchema }),
 ]);
 export type RpcRequest = z.infer<typeof RpcRequestSchema>;
 export type RpcMethod = RpcRequest["method"];
@@ -365,6 +403,14 @@ export const PageActionOkResultSchema = z.strictObject({
 
 export const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
 
+export const PageUploadResultSchema = z.strictObject({
+  sessionId: SessionIdSchema,
+  pageId: PageIdSchema,
+  fileName: UploadFileNameSchema,
+  sizeBytes: z.number().int().positive().max(MAX_UPLOAD_BYTES),
+  mode: UploadModeSchema,
+});
+
 export const PageScreenshotResultSchema = z.strictObject({
   sessionId: SessionIdSchema,
   pageId: PageIdSchema,
@@ -387,6 +433,7 @@ export const RpcResultSchemas = {
   "page.press": PageActionOkResultSchema,
   "page.scroll": PageActionOkResultSchema,
   "page.screenshot": PageScreenshotResultSchema,
+  "page.upload": PageUploadResultSchema,
 } as const;
 
 export type RpcResultMap = {

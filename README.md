@@ -34,6 +34,7 @@ MCP Client
 | `page_press` | Press a keyboard key or shortcut |
 | `page_scroll` | Scroll with mouse wheel deltas |
 | `page_screenshot` | Capture a PNG screenshot and return an inline MCP image block (max 5 MiB) |
+| `page_upload` | Transfer a file from the agent host (max 5 MiB) to a session temp dir and upload via `input` or `chooser` |
 
 ## Commands
 

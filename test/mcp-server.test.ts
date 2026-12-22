@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -29,6 +32,7 @@ describe("MCP server tool round-trip", () => {
         "page_scroll",
         "page_snapshot",
         "page_type",
+        "page_upload",
         "session_close",
         "session_create",
         "session_handoff",
@@ -91,6 +95,23 @@ describe("MCP server tool round-trip", () => {
       assert.ok(!(shotContent[1]?.text ?? "").includes(shotContent[0]?.data ?? ""));
       assert.equal((shot.structuredContent as { mimeType: string }).mimeType, "image/png");
 
+      const tmpDir = await mkdtemp(join(tmpdir(), "ego-mcp-test-"));
+      const localFile = join(tmpDir, "resume.pdf");
+      await writeFile(localFile, "%PDF-1.4 test");
+      try {
+        const uploaded = await client.callTool({
+          name: "page_upload",
+          arguments: { sessionId, pageId, target: "input[type=file]", filePath: localFile },
+        });
+        assert.notEqual(uploaded.isError, true);
+        assert.equal((uploaded.structuredContent as { fileName: string }).fileName, "resume.pdf");
+        const stagedPath = backend.uploadedPaths[0];
+        assert.ok(stagedPath);
+        assert.equal(await readFile(stagedPath, "utf8"), "%PDF-1.4 test");
+      } finally {
+        await rm(tmpDir, { recursive: true, force: true });
+      }
+
       const handoff = await client.callTool({
         name: "session_handoff",
         arguments: { sessionId, reason: "captcha" },
@@ -108,6 +129,9 @@ describe("MCP server tool round-trip", () => {
 
       const closed = await client.callTool({ name: "session_close", arguments: { sessionId } });
       assert.equal((closed.structuredContent as { session: { kind: string } }).session.kind, "closed");
+      const stagedPath = backend.uploadedPaths[0];
+      assert.ok(stagedPath);
+      await assert.rejects(() => access(stagedPath));
     } finally {
       await client.close();
       await server.close();

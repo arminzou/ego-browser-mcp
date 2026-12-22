@@ -1,6 +1,9 @@
+import { readFile, stat } from "node:fs/promises";
+import { basename } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
+  MAX_UPLOAD_BYTES,
   PageClickParamsSchema,
   PageOpenParamsSchema,
   PagePressParamsSchema,
@@ -8,12 +11,14 @@ import {
   PageScrollParamsSchema,
   PageSnapshotParamsSchema,
   PageTypeParamsSchema,
+  PageUploadToolParamsSchema,
   ProtocolError,
   SessionCloseParamsSchema,
   SessionCreateParamsSchema,
   SessionHandoffParamsSchema,
   SessionListParamsSchema,
   SessionResumeParamsSchema,
+  UploadFileNameSchema,
   type RpcMethod,
   type RpcResultMap,
 } from "./protocol.js";
@@ -270,6 +275,63 @@ export function createMcpServer(options: CreateMcpServerOptions): McpServer {
         };
       } catch (err) {
         return toErrorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "page_upload",
+    {
+      title: "Upload file to page",
+      description:
+        "Read a file from the agent host (max 5 MiB), transfer it to the desktop worker's session temp directory, and attach it to a file input (mode='input') or file chooser button (mode='chooser').",
+      inputSchema: PageUploadToolParamsSchema,
+    },
+    async (args) => {
+      const parsed = PageUploadToolParamsSchema.safeParse(args);
+      if (!parsed.success) {
+        return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
+      }
+      const { sessionId, pageId, target, filePath, mode } = parsed.data;
+      try {
+        const info = await stat(filePath);
+        if (!info.isFile()) {
+          return toErrorResult(new ProtocolError("INVALID_REQUEST", `Not a regular file: ${filePath}`));
+        }
+        if (info.size === 0 || info.size > MAX_UPLOAD_BYTES) {
+          return toErrorResult(
+            new ProtocolError(
+              "INVALID_REQUEST",
+              `Upload file size must be between 1 and ${MAX_UPLOAD_BYTES} bytes (got ${info.size})`,
+            ),
+          );
+        }
+        const rawName = basename(filePath);
+        const parsedName = UploadFileNameSchema.safeParse(rawName);
+        if (!parsedName.success) {
+          return toErrorResult(
+            new ProtocolError("INVALID_REQUEST", `Unsafe upload filename "${rawName}"`),
+          );
+        }
+        const bytes = await readFile(filePath);
+        return forward(transport, {
+          method: "page.upload",
+          params: {
+            sessionId,
+            pageId,
+            target,
+            fileName: parsedName.data,
+            data: bytes.toString("base64"),
+            ...(mode !== undefined ? { mode } : {}),
+          },
+        });
+      } catch (err) {
+        return toErrorResult(
+          new ProtocolError(
+            "INVALID_REQUEST",
+            `Cannot read upload file "${filePath}": ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        );
       }
     },
   );

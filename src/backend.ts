@@ -8,6 +8,7 @@ import {
   type PageSummary,
   type SessionId,
   type SnapshotScope,
+  type UploadMode,
 } from "./protocol.js";
 
 export interface BrowserBackend {
@@ -66,6 +67,14 @@ export interface BrowserBackend {
     sizeBytes: number;
     path?: string | undefined;
   }>;
+  upload(input: {
+    sessionId: SessionId;
+    name: string;
+    pageId: PageId;
+    target: string;
+    stagedFilePath: string;
+    mode: UploadMode;
+  }): Promise<void>;
   handoffSession(input: { sessionId: SessionId; name: string }): Promise<void>;
   resumeSession(input: { sessionId: SessionId; name: string }): Promise<{ pages: PageSummary[] }>;
   closeSession(input: { sessionId: SessionId; name: string }): Promise<void>;
@@ -458,6 +467,33 @@ const __result = {
 };
 `);
     return this.runScript(script, ScreenshotResultSchema);
+  }
+
+  async upload(input: {
+    sessionId: SessionId;
+    name: string;
+    pageId: PageId;
+    target: string;
+    stagedFilePath: string;
+    mode: UploadMode;
+  }): Promise<void> {
+    const normalizedPath = input.stagedFilePath.replaceAll("\\", "/");
+    const uploadStep =
+      input.mode === "chooser"
+        ? [
+            "const chooserPromise = page.waitForFileChooser({ timeout: 10000 });",
+            `await page.click(${JSON.stringify(input.target)});`,
+            "const chooser = await chooserPromise;",
+            `await chooser.setFiles(${JSON.stringify(normalizedPath)});`,
+          ].join("\n")
+        : `await page.setInputFiles(${JSON.stringify(input.target)}, [${JSON.stringify(normalizedPath)}]);`;
+    const script = wrapResultEmit(`
+const task = await useTaskSpace(${JSON.stringify(input.name)});
+const page = task.page(${JSON.stringify(input.pageId)});
+${uploadStep}
+const __result = { ok: true };
+`);
+    await this.runScript(script, OkResultSchema);
   }
 
   async handoffSession(input: { sessionId: SessionId; name: string }): Promise<void> {

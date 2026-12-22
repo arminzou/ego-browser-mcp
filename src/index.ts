@@ -3,6 +3,8 @@ export {
   ClosedSessionStateSchema,
   HandoffSessionStateSchema,
   HttpUrlSchema,
+  MAX_SCREENSHOT_BYTES,
+  MAX_UPLOAD_BYTES,
   PageClickParamsSchema,
   PageClickResultSchema,
   PageIdSchema,
@@ -16,6 +18,9 @@ export {
   PageSnapshotResultSchema,
   PageSummarySchema,
   PageTypeParamsSchema,
+  PageUploadParamsSchema,
+  PageUploadResultSchema,
+  PageUploadToolParamsSchema,
   ProtocolError,
   RequestIdSchema,
   RpcErrorCodeSchema,
@@ -36,6 +41,8 @@ export {
   SessionResumeParamsSchema,
   SessionStateSchema,
   SnapshotScopeSchema,
+  UploadFileNameSchema,
+  UploadModeSchema,
   createRequestId,
   createSessionId,
   isPageId,
@@ -66,6 +73,7 @@ export {
   type SessionState,
   type SessionTransition,
   type SnapshotScope,
+  type UploadMode,
 } from "./protocol.js";
 
 export {

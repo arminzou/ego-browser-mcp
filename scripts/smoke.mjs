@@ -52,6 +52,7 @@ function createSmokeBackend() {
         ...(outputPath !== undefined ? { path: outputPath } : {}),
       };
     },
+    async upload() {},
     async handoffSession() {},
     async resumeSession({ sessionId }) {
       return { pages: [...sessions.get(sessionId).pages.values()] };
@@ -147,7 +148,7 @@ async function runExecutableMcpSmoke() {
   await client.connect(transport);
   try {
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 12);
+    assert.equal(tools.tools.length, 13);
 
     const created = await client.callTool({ name: "session_create", arguments: { name: "smoke" } });
     assert.notEqual(created.isError, true);

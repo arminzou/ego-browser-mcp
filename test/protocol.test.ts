@@ -82,6 +82,31 @@ describe("protocol IDs and boundaries", () => {
     );
   });
 
+  it("rejects unsafe upload filenames and oversized payloads", () => {
+    const ok = parseRpcResult("page.upload", {
+      sessionId: "s-1",
+      pageId: "p1",
+      fileName: "armin-resume.pdf",
+      sizeBytes: 1024,
+      mode: "input",
+    });
+    assert.equal(ok.fileName, "armin-resume.pdf");
+
+    for (const bad of ["../secret.pdf", "a/b.pdf", "a\\b.pdf", "CON.pdf", ""]) {
+      assert.throws(
+        () =>
+          parseRpcResult("page.upload", {
+            sessionId: "s-1",
+            pageId: "p1",
+            fileName: bad,
+            sizeBytes: 10,
+            mode: "input",
+          }),
+        (err: unknown) => err instanceof ProtocolError && err.code === "PROTOCOL_ERROR",
+      );
+    }
+  });
+
   it("validates typed RPC results per method", () => {
     const res = parseRpcResult("page.screenshot", {
       sessionId: "s-1",

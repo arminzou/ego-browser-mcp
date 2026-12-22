@@ -80,6 +80,39 @@ describe("EgoBrowserCliBackend", () => {
     assert.equal(res.initialPage.url, "chrome://newtab/");
   });
 
+  it("generates setInputFiles and waitForFileChooser upload scripts", async () => {
+    const scripts: string[] = [];
+    const backend = new EgoBrowserCliBackend({
+      runner: async (input) => {
+        scripts.push(input.script);
+        return { stdout: '__EGO_MCP_RESULT__:{"ok":true}', stderr: "", exitCode: 0 };
+      },
+    });
+    const sid = createSessionId();
+    const pid = parsePageId("p1");
+
+    await backend.upload({
+      sessionId: sid,
+      name: "s1",
+      pageId: pid,
+      target: "input[type=file]",
+      stagedFilePath: "C:\\temp\\resume.pdf",
+      mode: "input",
+    });
+    await backend.upload({
+      sessionId: sid,
+      name: "s1",
+      pageId: pid,
+      target: "button.upload",
+      stagedFilePath: "C:\\temp\\resume.pdf",
+      mode: "chooser",
+    });
+
+    assert.match(scripts[0] ?? "", /page\.setInputFiles\("input\[type=file\]", \["C:\/temp\/resume\.pdf"\]\)/);
+    assert.match(scripts[1] ?? "", /page\.waitForFileChooser/);
+    assert.match(scripts[1] ?? "", /chooser\.setFiles\("C:\/temp\/resume\.pdf"\)/);
+  });
+
   it("surfaces backend failures as BACKEND_ERROR and malformed results as PROTOCOL_ERROR", async () => {
     const failing = new EgoBrowserCliBackend({
       runner: async () => ({ stdout: "", stderr: "browser crashed", exitCode: 1 }),

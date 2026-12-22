@@ -1,5 +1,10 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { BrowserBackend } from "./backend.js";
 import {
+  MAX_UPLOAD_BYTES,
   ProtocolError,
   createSessionId,
   isRequestId,
@@ -21,17 +26,20 @@ const UNKNOWN_REQUEST_ID = parseRequestId("unknown");
 export interface DesktopWorkerOptions {
   readonly backend: BrowserBackend;
   readonly now?: () => string;
+  readonly uploadRootDir?: string;
 }
 
 export class DesktopWorker {
   private readonly backend: BrowserBackend;
   private readonly now: () => string;
+  private readonly uploadRootDir: string;
   private readonly sessions = new Map<SessionId, SessionState>();
   private readonly queues = new Map<SessionId, Promise<void>>();
 
   constructor(options: DesktopWorkerOptions) {
     this.backend = options.backend;
     this.now = options.now ?? (() => new Date().toISOString());
+    this.uploadRootDir = options.uploadRootDir ?? join(tmpdir(), "ego-mcp-uploads");
   }
 
   async handleEnvelope(rawEnvelope: unknown): Promise<RpcResponseEnvelope> {
@@ -204,6 +212,7 @@ export class DesktopWorker {
             return { session: current };
           }
           await this.backend.closeSession({ sessionId, name: current.name });
+          await rm(join(this.uploadRootDir, sessionId), { recursive: true, force: true }).catch(() => {});
           const next = transitionSession(current, {
             kind: "close",
             now: this.now(),
@@ -330,6 +339,39 @@ export class DesktopWorker {
             mimeType: shot.mimeType,
             sizeBytes: shot.sizeBytes,
             ...(shot.path !== undefined ? { path: shot.path } : {}),
+          };
+        });
+      }
+
+      case "page.upload": {
+        const { sessionId, pageId, target, fileName, data, mode = "input" } = request.params;
+        return this.runSerialized(sessionId, async () => {
+          const current = this.requireActive(sessionId);
+          const bytes = Buffer.from(data, "base64");
+          if (bytes.byteLength === 0 || bytes.byteLength > MAX_UPLOAD_BYTES) {
+            throw new ProtocolError(
+              "INVALID_REQUEST",
+              `Upload size must be between 1 and ${MAX_UPLOAD_BYTES} bytes (got ${bytes.byteLength})`,
+            );
+          }
+          const stageDir = join(this.uploadRootDir, sessionId, randomUUID());
+          const stagedFilePath = join(stageDir, fileName);
+          await mkdir(stageDir, { recursive: true });
+          await writeFile(stagedFilePath, bytes);
+          await this.backend.upload({
+            sessionId,
+            name: current.name,
+            pageId,
+            target,
+            stagedFilePath,
+            mode,
+          });
+          return {
+            sessionId,
+            pageId,
+            fileName,
+            sizeBytes: bytes.byteLength,
+            mode,
           };
         });
       }

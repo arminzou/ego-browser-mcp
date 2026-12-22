@@ -1,5 +1,13 @@
 import type { BrowserBackend } from "../src/backend.js";
-import { ProtocolError, parsePageId, type PageId, type PageSummary, type SessionId, type SnapshotScope } from "../src/protocol.js";
+import {
+  ProtocolError,
+  parsePageId,
+  type PageId,
+  type PageSummary,
+  type SessionId,
+  type SnapshotScope,
+  type UploadMode,
+} from "../src/protocol.js";
 
 const FAKE_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
@@ -15,6 +23,7 @@ interface FakeSession {
 export class FakeBrowserBackend implements BrowserBackend {
   readonly sessions = new Map<SessionId, FakeSession>();
   readonly events: string[] = [];
+  readonly uploadedPaths: string[] = [];
   onAction?: (name: string) => Promise<void>;
 
   private requireSession(sessionId: SessionId): FakeSession {
@@ -161,6 +170,22 @@ export class FakeBrowserBackend implements BrowserBackend {
       sizeBytes: Buffer.from(FAKE_PNG_BASE64, "base64").byteLength,
       ...(input.outputPath !== undefined ? { path: input.outputPath } : {}),
     };
+  }
+
+  async upload(input: {
+    sessionId: SessionId;
+    name: string;
+    pageId: PageId;
+    target: string;
+    stagedFilePath: string;
+    mode: UploadMode;
+  }): Promise<void> {
+    await this.record(`upload:${input.sessionId}:${input.pageId}:${input.mode}:${input.target}`);
+    const session = this.requireSession(input.sessionId);
+    if (!session.pages.has(input.pageId)) {
+      throw new ProtocolError("PAGE_NOT_FOUND", `Page ${input.pageId} not found`);
+    }
+    this.uploadedPaths.push(input.stagedFilePath);
   }
 
   async handoffSession(input: { sessionId: SessionId; name: string }): Promise<void> {
