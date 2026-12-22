@@ -244,7 +244,7 @@ export function createMcpServer(options: CreateMcpServerOptions): McpServer {
     "page_screenshot",
     {
       title: "Screenshot page",
-      description: "Capture a PNG screenshot of a page and return its path and byte size.",
+      description: "Capture a PNG screenshot of a page and return it as an MCP image block.",
       inputSchema: PageScreenshotParamsSchema,
     },
     async (args) => {
@@ -252,7 +252,25 @@ export function createMcpServer(options: CreateMcpServerOptions): McpServer {
       if (!parsed.success) {
         return toErrorResult(new ProtocolError("INVALID_REQUEST", parsed.error.message));
       }
-      return forward(transport, { method: "page.screenshot", params: parsed.data });
+      try {
+        const result = await transport.request({ method: "page.screenshot", params: parsed.data });
+        const metadata = {
+          sessionId: result.sessionId,
+          pageId: result.pageId,
+          mimeType: result.mimeType,
+          sizeBytes: result.sizeBytes,
+          ...(result.path !== undefined ? { path: result.path } : {}),
+        };
+        return {
+          content: [
+            { type: "image", data: result.data, mimeType: result.mimeType },
+            { type: "text", text: JSON.stringify(metadata, null, 2) },
+          ],
+          structuredContent: metadata,
+        };
+      } catch (err) {
+        return toErrorResult(err);
+      }
     },
   );
 

@@ -33,7 +33,7 @@ MCP Client
 | `page_type` | Fill an input matching a ref or selector |
 | `page_press` | Press a keyboard key or shortcut |
 | `page_scroll` | Scroll with mouse wheel deltas |
-| `page_screenshot` | Save a PNG screenshot and return path + byte size |
+| `page_screenshot` | Capture a PNG screenshot and return an inline MCP image block (max 5 MiB) |
 
 ## Commands
 

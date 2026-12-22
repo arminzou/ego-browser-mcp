@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { z } from "zod";
 import {
+  MAX_SCREENSHOT_BYTES,
   PageSummarySchema,
   ProtocolError,
   type PageId,
@@ -59,7 +60,12 @@ export interface BrowserBackend {
     name: string;
     pageId: PageId;
     outputPath?: string | undefined;
-  }): Promise<{ path: string; mimeType: "image/png"; sizeBytes: number }>;
+  }): Promise<{
+    data: string;
+    mimeType: "image/png";
+    sizeBytes: number;
+    path?: string | undefined;
+  }>;
   handoffSession(input: { sessionId: SessionId; name: string }): Promise<void>;
   resumeSession(input: { sessionId: SessionId; name: string }): Promise<{ pages: PageSummary[] }>;
   closeSession(input: { sessionId: SessionId; name: string }): Promise<void>;
@@ -106,9 +112,10 @@ const ClickResultSchema = z.strictObject({
 });
 
 const ScreenshotResultSchema = z.strictObject({
-  path: z.string().min(1),
+  data: z.string().min(1),
   mimeType: z.literal("image/png"),
-  sizeBytes: z.number().int().nonnegative(),
+  sizeBytes: z.number().int().positive().max(MAX_SCREENSHOT_BYTES),
+  path: z.string().min(1).optional(),
 });
 
 const ResumeResultSchema = z.strictObject({
@@ -417,19 +424,37 @@ const __result = { ok: true };
     name: string;
     pageId: PageId;
     outputPath?: string | undefined;
-  }): Promise<{ path: string; mimeType: "image/png"; sizeBytes: number }> {
+  }): Promise<{
+    data: string;
+    mimeType: "image/png";
+    sizeBytes: number;
+    path?: string | undefined;
+  }> {
+    const keepFile = input.outputPath !== undefined;
     const shotOpts =
       input.outputPath !== undefined ? { path: input.outputPath.replaceAll("\\", "/") } : {};
     const script = wrapResultEmit(`
-const { stat } = await import("node:fs/promises");
+const { readFile, unlink } = await import("node:fs/promises");
 const task = await useTaskSpace(${JSON.stringify(input.name)});
 const page = task.page(${JSON.stringify(input.pageId)});
-const savedPath = await page.screenshot(${JSON.stringify(shotOpts)});
-const info = await stat(savedPath);
+const savedPath = String(await page.screenshot(${JSON.stringify(shotOpts)}));
+const keepFile = ${JSON.stringify(keepFile)};
+let bytes;
+try {
+  bytes = await readFile(savedPath);
+} finally {
+  if (!keepFile) {
+    await unlink(savedPath).catch(() => {});
+  }
+}
+if (bytes.byteLength > ${MAX_SCREENSHOT_BYTES}) {
+  throw new Error("Screenshot exceeded ${MAX_SCREENSHOT_BYTES} bytes (" + bytes.byteLength + " bytes)");
+}
 const __result = {
-  path: String(savedPath),
+  data: bytes.toString("base64"),
   mimeType: "image/png",
-  sizeBytes: info.size,
+  sizeBytes: bytes.byteLength,
+  ...(keepFile ? { path: savedPath } : {}),
 };
 `);
     return this.runScript(script, ScreenshotResultSchema);

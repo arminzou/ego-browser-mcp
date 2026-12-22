@@ -326,9 +326,10 @@ export class DesktopWorker {
           return {
             sessionId,
             pageId,
-            path: shot.path,
+            data: shot.data,
             mimeType: shot.mimeType,
             sizeBytes: shot.sizeBytes,
+            ...(shot.path !== undefined ? { path: shot.path } : {}),
           };
         });
       }

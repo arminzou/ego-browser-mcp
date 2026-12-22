@@ -82,6 +82,13 @@ describe("MCP server tool round-trip", () => {
         name: "page_screenshot",
         arguments: { sessionId, pageId },
       });
+      assert.notEqual(shot.isError, true);
+      const shotContent = shot.content as Array<{ type: string; data?: string; mimeType?: string; text?: string }>;
+      assert.equal(shotContent[0]?.type, "image");
+      assert.equal(shotContent[0]?.mimeType, "image/png");
+      assert.ok((shotContent[0]?.data ?? "").length > 0);
+      assert.equal(shotContent[1]?.type, "text");
+      assert.ok(!(shotContent[1]?.text ?? "").includes(shotContent[0]?.data ?? ""));
       assert.equal((shot.structuredContent as { mimeType: string }).mimeType, "image/png");
 
       const handoff = await client.callTool({

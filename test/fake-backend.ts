@@ -1,6 +1,9 @@
 import type { BrowserBackend } from "../src/backend.js";
 import { ProtocolError, parsePageId, type PageId, type PageSummary, type SessionId, type SnapshotScope } from "../src/protocol.js";
 
+const FAKE_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
 interface FakeSession {
   readonly name: string;
   readonly pages: Map<PageId, PageSummary>;
@@ -141,16 +144,22 @@ export class FakeBrowserBackend implements BrowserBackend {
     name: string;
     pageId: PageId;
     outputPath?: string;
-  }): Promise<{ path: string; mimeType: "image/png"; sizeBytes: number }> {
+  }): Promise<{
+    data: string;
+    mimeType: "image/png";
+    sizeBytes: number;
+    path?: string | undefined;
+  }> {
     await this.record(`screenshot:${input.sessionId}:${input.pageId}`);
     const session = this.requireSession(input.sessionId);
     if (!session.pages.has(input.pageId)) {
       throw new ProtocolError("PAGE_NOT_FOUND", `Page ${input.pageId} not found`);
     }
     return {
-      path: input.outputPath ?? `/tmp/fake-${input.sessionId}-${input.pageId}.png`,
+      data: FAKE_PNG_BASE64,
       mimeType: "image/png",
-      sizeBytes: 2048,
+      sizeBytes: Buffer.from(FAKE_PNG_BASE64, "base64").byteLength,
+      ...(input.outputPath !== undefined ? { path: input.outputPath } : {}),
     };
   }
 

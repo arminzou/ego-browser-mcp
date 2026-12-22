@@ -77,5 +77,5 @@ This runs TypeScript checking, unit/behavior tests with a fake backend, protocol
 
 - Never expose the worker port on a public interface or disable SSH loopback binding.
 - On a multi-user agent host, any local user able to reach `127.0.0.1:47831` can talk to the forwarded worker socket; use a dedicated host/account or add shared-secret authentication before sharing the host.
-- `page_screenshot` returns a path on the desktop host where `ego-browser` wrote the PNG. Copy or fetch it separately if the agent host needs the image bytes.
+- `page_screenshot` returns an inline MCP `image` content block (`image/png`, max 5 MiB) and deletes its temporary file on the desktop host unless `outputPath` is set.
 - Live `ego-browser` interaction (including `session_handoff` / `session_resume` takeover) should be smoke-tested interactively on the target desktop before relying on it in unattended runs.

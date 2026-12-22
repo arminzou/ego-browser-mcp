@@ -42,11 +42,14 @@ function createSmokeBackend() {
     async type() {},
     async press() {},
     async scroll() {},
-    async screenshot({ sessionId, pageId, outputPath }) {
+    async screenshot({ outputPath }) {
+      const data =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
       return {
-        path: outputPath ?? `/tmp/smoke-${sessionId}-${pageId}.png`,
+        data,
         mimeType: "image/png",
-        sizeBytes: 1024,
+        sizeBytes: Buffer.from(data, "base64").byteLength,
+        ...(outputPath !== undefined ? { path: outputPath } : {}),
       };
     },
     async handoffSession() {},
@@ -187,6 +190,9 @@ async function runExecutableMcpSmoke() {
       true,
     );
     const shot = await client.callTool({ name: "page_screenshot", arguments: { sessionId, pageId } });
+    assert.equal(shot.content[0].type, "image");
+    assert.equal(shot.content[0].mimeType, "image/png");
+    assert.ok(shot.content[0].data.length > 0);
     assert.equal(shot.structuredContent.mimeType, "image/png");
 
     const handedOff = await client.callTool({

@@ -363,12 +363,15 @@ export const PageActionOkResultSchema = z.strictObject({
   ok: z.literal(true),
 });
 
+export const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
+
 export const PageScreenshotResultSchema = z.strictObject({
   sessionId: SessionIdSchema,
   pageId: PageIdSchema,
-  path: z.string().min(1),
+  data: z.string().min(1),
   mimeType: z.literal("image/png"),
-  sizeBytes: z.number().int().nonnegative(),
+  sizeBytes: z.number().int().positive().max(MAX_SCREENSHOT_BYTES),
+  path: z.string().min(1).optional(),
 });
 
 export const RpcResultSchemas = {

@@ -44,7 +44,8 @@ describe("EgoBrowserCliBackend", () => {
       runner: async (input) => {
         capturedScript = input.script;
         return {
-          stdout: '__EGO_MCP_RESULT__:{"path":"C:/temp/shot.png","mimeType":"image/png","sizeBytes":512}',
+          stdout:
+            '__EGO_MCP_RESULT__:{"data":"iVBORw0KGgo=","path":"C:/temp/shot.png","mimeType":"image/png","sizeBytes":512}',
           stderr: "",
           exitCode: 0,
         };
@@ -59,7 +60,10 @@ describe("EgoBrowserCliBackend", () => {
     });
 
     assert.equal(shot.sizeBytes, 512);
+    assert.equal(shot.data, "iVBORw0KGgo=");
+    assert.equal(shot.path, "C:/temp/shot.png");
     assert.match(capturedScript, /"C:\/temp\/shot\.png"/);
+    assert.match(capturedScript, /const keepFile = true;/);
   });
 
   it("parses sentinel output emitted on stderr when stdout is empty", async () => {

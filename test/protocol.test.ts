@@ -86,20 +86,33 @@ describe("protocol IDs and boundaries", () => {
     const res = parseRpcResult("page.screenshot", {
       sessionId: "s-1",
       pageId: "p1",
-      path: "/tmp/shot.png",
+      data: "iVBORw0KGgo=",
       mimeType: "image/png",
       sizeBytes: 123,
     });
     assert.equal(res.mimeType, "image/png");
+    assert.equal(res.data, "iVBORw0KGgo=");
 
     assert.throws(
       () =>
         parseRpcResult("page.screenshot", {
           sessionId: "s-1",
           pageId: "p1",
-          path: "/tmp/shot.jpg",
+          data: "iVBORw0KGgo=",
           mimeType: "image/jpeg",
           sizeBytes: 123,
+        }),
+      (err: unknown) => err instanceof ProtocolError && err.code === "PROTOCOL_ERROR",
+    );
+
+    assert.throws(
+      () =>
+        parseRpcResult("page.screenshot", {
+          sessionId: "s-1",
+          pageId: "p1",
+          data: "iVBORw0KGgo=",
+          mimeType: "image/png",
+          sizeBytes: 6 * 1024 * 1024,
         }),
       (err: unknown) => err instanceof ProtocolError && err.code === "PROTOCOL_ERROR",
     );
