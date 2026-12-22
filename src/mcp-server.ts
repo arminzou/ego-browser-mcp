@@ -1,5 +1,5 @@
-import { readFile, stat } from "node:fs/promises";
-import { basename } from "node:path";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { basename, isAbsolute, relative, sep } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
@@ -26,6 +26,8 @@ import type { RpcRequestOf, RpcTransport } from "./transport.js";
 
 export interface CreateMcpServerOptions {
   readonly transport: RpcTransport;
+  /** Directories page_upload may read from. Uploads are disabled when empty. */
+  readonly uploadDirs?: readonly string[];
   readonly name?: string;
   readonly version?: string;
 }
@@ -60,8 +62,30 @@ async function forward<M extends RpcMethod>(
   }
 }
 
+async function resolveUploadPath(filePath: string, uploadDirs: readonly string[]): Promise<string> {
+  if (uploadDirs.length === 0) {
+    throw new ProtocolError("INVALID_REQUEST", "page_upload is disabled: start the MCP server with --upload-dir");
+  }
+  const realFile = await realpath(filePath);
+  for (const dir of uploadDirs) {
+    const root = await realpath(dir).catch(() => undefined);
+    if (root === undefined) {
+      continue;
+    }
+    const rel = relative(root, realFile);
+    // A leading dot covers both ".." escapes and hidden entries such as .env and .git.
+    if (rel !== "" && !isAbsolute(rel) && !rel.split(sep).some((part) => part.startsWith("."))) {
+      return realFile;
+    }
+  }
+  throw new ProtocolError(
+    "INVALID_REQUEST",
+    `Upload path must be a non-hidden file inside: ${uploadDirs.join(", ")}`,
+  );
+}
+
 export function createMcpServer(options: CreateMcpServerOptions): McpServer {
-  const { transport } = options;
+  const { transport, uploadDirs = [] } = options;
   const server = new McpServer({
     name: options.name ?? "ego-browser-mcp",
     version: options.version ?? "0.1.0",
@@ -284,7 +308,7 @@ export function createMcpServer(options: CreateMcpServerOptions): McpServer {
     {
       title: "Upload file to page",
       description:
-        "Read a file from the agent host (max 5 MiB), transfer it to the desktop worker's session temp directory, and attach it to a file input (mode='input') or file chooser button (mode='chooser').",
+        "Read a file from an allowed upload directory on the agent host (max 5 MiB), transfer it to the desktop worker's session temp directory, and attach it to a file input (mode='input') or file chooser button (mode='chooser').",
       inputSchema: PageUploadToolParamsSchema,
     },
     async (args) => {
@@ -294,7 +318,8 @@ export function createMcpServer(options: CreateMcpServerOptions): McpServer {
       }
       const { sessionId, pageId, target, filePath, mode } = parsed.data;
       try {
-        const info = await stat(filePath);
+        const realFile = await resolveUploadPath(filePath, uploadDirs);
+        const info = await stat(realFile);
         if (!info.isFile()) {
           return toErrorResult(new ProtocolError("INVALID_REQUEST", `Not a regular file: ${filePath}`));
         }
@@ -313,7 +338,7 @@ export function createMcpServer(options: CreateMcpServerOptions): McpServer {
             new ProtocolError("INVALID_REQUEST", `Unsafe upload filename "${rawName}"`),
           );
         }
-        const bytes = await readFile(filePath);
+        const bytes = await readFile(realFile);
         return forward(transport, {
           method: "page.upload",
           params: {
@@ -326,6 +351,9 @@ export function createMcpServer(options: CreateMcpServerOptions): McpServer {
           },
         });
       } catch (err) {
+        if (err instanceof ProtocolError) {
+          return toErrorResult(err);
+        }
         return toErrorResult(
           new ProtocolError(
             "INVALID_REQUEST",

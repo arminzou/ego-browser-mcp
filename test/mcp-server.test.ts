@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -15,7 +15,7 @@ describe("MCP server tool round-trip", () => {
     const backend = new FakeBrowserBackend();
     const worker = new DesktopWorker({ backend });
     const rpcTransport = new InMemoryRpcTransport((env) => worker.handleEnvelope(env));
-    const server = createMcpServer({ transport: rpcTransport });
+    const server = createMcpServer({ transport: rpcTransport, uploadDirs: [tmpdir()] });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "test-client", version: "0.0.1" });
 
@@ -136,6 +136,64 @@ describe("MCP server tool round-trip", () => {
       await client.close();
       await server.close();
       await rpcTransport.close();
+    }
+  });
+
+  it("uploads only non-hidden files inside the allowed directories", async () => {
+    const base = await mkdtemp(join(tmpdir(), "ego-mcp-allow-"));
+    const first = join(base, "first");
+    const second = join(base, "second");
+    const outside = join(base, "first-evil");
+    const hidden = join(first, ".git");
+    for (const dir of [first, second, outside, hidden]) {
+      await mkdir(dir);
+      await writeFile(join(dir, "a.txt"), "x");
+    }
+    await symlink(outside, join(first, "escape"), "junction");
+    await symlink(hidden, join(first, "unhide"), "junction");
+    await symlink(second, join(first, "allowed"), "junction");
+
+    const upload = async (uploadDirs: string[], filePath: string) => {
+      const backend = new FakeBrowserBackend();
+      const worker = new DesktopWorker({ backend, uploadRootDir: join(base, "staging") });
+      const rpcTransport = new InMemoryRpcTransport((env) => worker.handleEnvelope(env));
+      const server = createMcpServer({ transport: rpcTransport, uploadDirs });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: "test-client", version: "0.0.1" });
+      await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+      try {
+        const created = await client.callTool({ name: "session_create", arguments: {} });
+        const { sessionId } = (created.structuredContent as { session: { sessionId: string } }).session;
+        const res = await client.callTool({
+          name: "page_upload",
+          arguments: { sessionId, pageId: "p1", target: "input", filePath },
+        });
+        assert.equal(backend.uploadedPaths.length, res.isError === true ? 0 : 1);
+        return res.isError !== true;
+      } finally {
+        await client.close();
+        await server.close();
+        await rpcTransport.close();
+      }
+    };
+
+    try {
+      const dirs = [join(base, "missing"), first, second];
+      assert.equal(await upload(dirs, join(first, "a.txt")), true);
+      assert.equal(await upload(dirs, join(second, "a.txt")), true);
+      assert.equal(await upload(dirs, join(first, "allowed", "a.txt")), true);
+      for (const bad of [
+        join(outside, "a.txt"),
+        `${first}/../first-evil/a.txt`,
+        join(first, "escape", "a.txt"),
+        join(hidden, "a.txt"),
+        join(first, "unhide", "a.txt"),
+      ]) {
+        assert.equal(await upload(dirs, bad), false, bad);
+      }
+      assert.equal(await upload([], join(first, "a.txt")), false);
+    } finally {
+      await rm(base, { recursive: true, force: true });
     }
   });
 

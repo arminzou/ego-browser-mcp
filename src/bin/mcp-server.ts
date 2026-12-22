@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isAbsolute } from "node:path";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createMcpServer } from "../mcp-server.js";
@@ -22,6 +23,7 @@ async function main(): Promise<void> {
       host: { type: "string" },
       port: { type: "string" },
       "timeout-ms": { type: "string" },
+      "upload-dir": { type: "string", multiple: true },
     },
     strict: true,
   });
@@ -36,8 +38,15 @@ async function main(): Promise<void> {
     "timeout-ms",
   );
 
+  const uploadDirs = values["upload-dir"] ?? [];
+  for (const dir of uploadDirs) {
+    if (!isAbsolute(dir)) {
+      throw new Error(`--upload-dir must be an absolute path: ${dir}`);
+    }
+  }
+
   const rpcTransport = new LoopbackTcpTransportClient({ host, port, timeoutMs });
-  const server = createMcpServer({ transport: rpcTransport });
+  const server = createMcpServer({ transport: rpcTransport, uploadDirs });
   const stdio = new StdioServerTransport();
 
   const shutdown = async () => {
