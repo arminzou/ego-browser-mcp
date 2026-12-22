@@ -53,6 +53,6 @@ See [docs/setup.md](docs/setup.md) for desktop worker, reverse-SSH tunnel, and M
 ## Non-goals and limitations
 
 - No arbitrary desktop control, public TCP listeners, cloud relay, or unrestricted script execution tool.
-- All automated tests and `npm run smoke` run against a fake backend; live `ego-browser` execution against a real Chromium window has not yet been exercised in this repo.
+- Automated tests and `npm run smoke` run against a fake backend; live `ego-browser` execution on Windows has been verified for `session_create`, `page_open`, `page_snapshot`, `page_screenshot`, `page_scroll`, and `session_close`, while `page_click`, `page_type`, `page_press`, `session_handoff`, and `session_resume` remain fake-backed only.
 - `session_handoff` and `session_resume` map to `task.handOff()` and `takeOverTaskSpace()`, but interactive human takeover has not yet been end-to-end verified on a live desktop.
 - No per-request auth token is added on the loopback socket; rely on SSH user isolation on the agent host (see [docs/setup.md](docs/setup.md)).

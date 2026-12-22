@@ -176,16 +176,18 @@ export function defaultScriptRunner(input: ScriptRunInput): Promise<ScriptRunRes
   });
 }
 
-function extractSentinelJson(stdout: string): unknown {
-  const lines = stdout.split(/\r?\n/);
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const line = lines[i];
-    if (line !== undefined && line.startsWith(RESULT_SENTINEL)) {
-      const payload = line.slice(RESULT_SENTINEL.length);
-      try {
-        return JSON.parse(payload);
-      } catch {
-        throw new ProtocolError("PROTOCOL_ERROR", "Malformed JSON returned by ego-browser backend");
+function extractSentinelJson(stdout: string, stderr = ""): unknown {
+  for (const stream of [stdout, stderr]) {
+    const lines = stream.split(/\r?\n/);
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      const line = lines[i];
+      if (line !== undefined && line.startsWith(RESULT_SENTINEL)) {
+        const payload = line.slice(RESULT_SENTINEL.length);
+        try {
+          return JSON.parse(payload);
+        } catch {
+          throw new ProtocolError("PROTOCOL_ERROR", "Malformed JSON returned by ego-browser backend");
+        }
       }
     }
   }
@@ -240,7 +242,7 @@ export class EgoBrowserCliBackend implements BrowserBackend {
       const detail = result.stderr.trim() || result.stdout.trim() || `exit code ${result.exitCode}`;
       throw new ProtocolError("BACKEND_ERROR", `ego-browser failed: ${detail}`);
     }
-    const raw = extractSentinelJson(result.stdout);
+    const raw = extractSentinelJson(result.stdout, result.stderr);
     const parsed = schema.safeParse(raw);
     if (!parsed.success) {
       throw new ProtocolError(
@@ -292,14 +294,15 @@ if (requested) {
     label = (await task.tabs()).find((t) => t.active)?.label ?? requested;
   }
 } else {
-  const blank = tabs.find((t) => t.url === "about:blank" && t.label);
+  const blank = tabs.find(
+    (t) => (t.url === "about:blank" || t.url === "chrome://newtab/") && t.label,
+  );
   if (blank && blank.label) {
     page = task.page(blank.label);
     label = blank.label;
   } else {
     page = await task.newPage();
-    const after = await task.tabs();
-    label = after.find((t) => t.active && t.label)?.label ?? after.at(-1)?.label ?? "p1";
+    label = page.label;
   }
 }
 await page.goto(${JSON.stringify(input.url)});

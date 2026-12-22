@@ -62,6 +62,20 @@ describe("EgoBrowserCliBackend", () => {
     assert.match(capturedScript, /"C:\/temp\/shot\.png"/);
   });
 
+  it("parses sentinel output emitted on stderr when stdout is empty", async () => {
+    const backend = new EgoBrowserCliBackend({
+      runner: async () => ({
+        stdout: "",
+        stderr: '__EGO_MCP_RESULT__:{"initialPage":{"pageId":"p1","url":"chrome://newtab/","title":"New Tab"}}\r\n',
+        exitCode: 0,
+      }),
+    });
+
+    const res = await backend.createSession({ sessionId: createSessionId(), name: "win-pipe" });
+    assert.equal(res.initialPage.pageId, "p1");
+    assert.equal(res.initialPage.url, "chrome://newtab/");
+  });
+
   it("surfaces backend failures as BACKEND_ERROR and malformed results as PROTOCOL_ERROR", async () => {
     const failing = new EgoBrowserCliBackend({
       runner: async () => ({ stdout: "", stderr: "browser crashed", exitCode: 1 }),
