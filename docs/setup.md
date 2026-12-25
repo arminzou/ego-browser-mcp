@@ -44,6 +44,16 @@ ssh -N -R 127.0.0.1:47831:127.0.0.1:47831 <user>@<agent-host>
 
 Keep `GatewayPorts no` on the SSH server so the forwarded port stays bound to loopback on `<agent-host>`.
 
+### Optional: Windows logon supervisor
+
+On Windows, `scripts/start-desktop.ps1` starts both the worker and reverse SSH tunnel hidden, logs to `%LOCALAPPDATA%\ego-browser-mcp\desktop.log`, and restarts either process with backoff if it exits:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\path\to\ego-browser-mcp\scripts\start-desktop.ps1 -Port 18731 -SshTarget agent
+```
+
+Register it as an **interactive, non-elevated** logon scheduled task (`RunLevel Limited`) so `ego-browser` runs inside your desktop session rather than an elevated or Session 0 context.
+
 ## 4. Configure the MCP server (agent host)
 
 Point your MCP client at `dist/bin/mcp-server.js` using stdio transport:
