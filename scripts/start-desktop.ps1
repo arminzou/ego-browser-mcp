@@ -25,6 +25,10 @@ if ((Test-Path $egoDir) -and ($env:PATH -notlike "*$egoDir*")) {
   $env:PATH = "$egoDir;$env:PATH"
 }
 
+if ((Test-Path 'C:\Program Files\nodejs') -and ($env:PATH -notlike '*C:\Program Files\nodejs*')) {
+  $env:PATH = "C:\Program Files\nodejs;$env:PATH"
+}
+
 $nodeBin = (Get-Command node -ErrorAction Stop).Source
 $sshBin = (Get-Command ssh -ErrorAction Stop).Source
 
