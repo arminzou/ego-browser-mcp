@@ -153,11 +153,14 @@ export class FakeBrowserBackend implements BrowserBackend {
     name: string;
     pageId: PageId;
     outputPath?: string;
+    width?: number;
+    top?: number;
   }): Promise<{
     data: string;
     mimeType: "image/png";
     sizeBytes: number;
     path?: string | undefined;
+    pageHeight?: number | undefined;
   }> {
     await this.record(`screenshot:${input.sessionId}:${input.pageId}`);
     const session = this.requireSession(input.sessionId);
@@ -169,6 +172,8 @@ export class FakeBrowserBackend implements BrowserBackend {
       mimeType: "image/png",
       sizeBytes: Buffer.from(FAKE_PNG_BASE64, "base64").byteLength,
       ...(input.outputPath !== undefined ? { path: input.outputPath } : {}),
+      // Echoes the request, so tests see that both values arrive.
+      ...(input.width !== undefined ? { pageHeight: input.width * 10 + (input.top ?? 0) } : {}),
     };
   }
 

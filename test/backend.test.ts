@@ -66,6 +66,80 @@ describe("EgoBrowserCliBackend", () => {
     assert.match(capturedScript, /const keepFile = true;/);
   });
 
+  describe("screenshot at a width", () => {
+    const PNG = Buffer.from("fake png");
+
+    /** Runs the generated script against a page that is 1280 wide and scrolled to 700. */
+    async function shoot(options: { width?: number; top?: number }, failCapture = false) {
+      const calls: string[] = [];
+      const metrics: unknown[] = [];
+      let scrollY = 700;
+      const page = {
+        cdp: async (method: string, params?: unknown) => {
+          calls.push(method);
+          if (method === "Emulation.setDeviceMetricsOverride") metrics.push(params);
+          if (method === "Page.captureScreenshot") {
+            if (failCapture) throw new Error("capture failed");
+            calls.push(`captured at ${scrollY}`);
+            return { data: PNG.toString("base64") };
+          }
+          return {};
+        },
+        evaluate: async (_fn: unknown, top?: number) => {
+          if (top === undefined) return scrollY;
+          scrollY = top;
+          return 5000;
+        },
+        screenshot: async () => {
+          throw new Error("page.screenshot() must not be used at a width");
+        },
+      };
+      const backend = new EgoBrowserCliBackend({
+        runner: async ({ script }) => {
+          const lines: string[] = [];
+          const AsyncFunction = (async () => {}).constructor as new (
+            ...args: string[]
+          ) => (...args: unknown[]) => Promise<void>;
+          await new AsyncFunction("useTaskSpace", "console", script)(
+            async () => ({ page: () => page }),
+            { log: (line: string) => lines.push(line) },
+          );
+          return { stdout: lines.join("\n"), stderr: "", exitCode: 0 };
+        },
+      });
+      const shot = await backend
+        .screenshot({ sessionId: createSessionId(), name: "s1", pageId: parsePageId("p1"), ...options })
+        .catch((error: unknown) => error as Error);
+      return { shot, calls, metrics, scrollY: () => scrollY };
+    }
+
+    it("captures a phone layout from `top` and reports the page height", async () => {
+      const { shot, calls, metrics } = await shoot({ width: 390, top: 1600 });
+      assert.ok(!(shot instanceof Error), String(shot));
+      assert.equal(shot.data, PNG.toString("base64"));
+      assert.equal(shot.pageHeight, 5000);
+      assert.deepEqual(metrics, [{ width: 390, height: 900, deviceScaleFactor: 2, mobile: true }]);
+      assert.ok(calls.includes("captured at 1600"));
+    });
+
+    it("captures a desktop layout without phone emulation, from the top by default", async () => {
+      const { calls, metrics } = await shoot({ width: 1200 });
+      assert.deepEqual(metrics, [{ width: 1200, height: 900, deviceScaleFactor: 1, mobile: false }]);
+      assert.ok(calls.includes("captured at 0"));
+    });
+
+    it("gives the page its own size and place back, also after a failure", async () => {
+      for (const failCapture of [false, true]) {
+        const { shot, calls, scrollY } = await shoot({ width: 390 }, failCapture);
+        assert.equal(shot instanceof Error, failCapture);
+        assert.ok(
+          calls.lastIndexOf("Emulation.clearDeviceMetricsOverride") > calls.indexOf("Page.captureScreenshot"),
+        );
+        assert.equal(scrollY(), 700);
+      }
+    });
+  });
+
   it("parses sentinel output emitted on stderr when stdout is empty", async () => {
     const backend = new EgoBrowserCliBackend({
       runner: async () => ({

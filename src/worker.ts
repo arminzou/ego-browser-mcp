@@ -323,7 +323,7 @@ export class DesktopWorker {
       }
 
       case "page.screenshot": {
-        const { sessionId, pageId, outputPath } = request.params;
+        const { sessionId, pageId, outputPath, width, top } = request.params;
         return this.runSerialized(sessionId, async () => {
           const current = this.requireActive(sessionId);
           const shot = await this.backend.screenshot({
@@ -331,6 +331,8 @@ export class DesktopWorker {
             name: current.name,
             pageId,
             ...(outputPath !== undefined ? { outputPath } : {}),
+            ...(width !== undefined ? { width } : {}),
+            ...(top !== undefined ? { top } : {}),
           });
           return {
             sessionId,
@@ -339,6 +341,7 @@ export class DesktopWorker {
             mimeType: shot.mimeType,
             sizeBytes: shot.sizeBytes,
             ...(shot.path !== undefined ? { path: shot.path } : {}),
+            ...(shot.pageHeight !== undefined ? { pageHeight: shot.pageHeight } : {}),
           };
         });
       }

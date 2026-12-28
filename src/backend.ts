@@ -61,11 +61,14 @@ export interface BrowserBackend {
     name: string;
     pageId: PageId;
     outputPath?: string | undefined;
+    width?: number | undefined;
+    top?: number | undefined;
   }): Promise<{
     data: string;
     mimeType: "image/png";
     sizeBytes: number;
     path?: string | undefined;
+    pageHeight?: number | undefined;
   }>;
   upload(input: {
     sessionId: SessionId;
@@ -125,6 +128,7 @@ const ScreenshotResultSchema = z.strictObject({
   mimeType: z.literal("image/png"),
   sizeBytes: z.number().int().positive().max(MAX_SCREENSHOT_BYTES),
   path: z.string().min(1).optional(),
+  pageHeight: z.number().int().nonnegative().optional(),
 });
 
 const ResumeResultSchema = z.strictObject({
@@ -433,12 +437,18 @@ const __result = { ok: true };
     name: string;
     pageId: PageId;
     outputPath?: string | undefined;
+    width?: number | undefined;
+    top?: number | undefined;
   }): Promise<{
     data: string;
     mimeType: "image/png";
     sizeBytes: number;
     path?: string | undefined;
+    pageHeight?: number | undefined;
   }> {
+    if (input.width !== undefined) {
+      return this.screenshotAtWidth({ ...input, width: input.width });
+    }
     const keepFile = input.outputPath !== undefined;
     const shotOpts =
       input.outputPath !== undefined ? { path: input.outputPath.replaceAll("\\", "/") } : {};
@@ -464,6 +474,68 @@ const __result = {
   mimeType: "image/png",
   sizeBytes: bytes.byteLength,
   ...(keepFile ? { path: savedPath } : {}),
+};
+`);
+    return this.runScript(script, ScreenshotResultSchema);
+  }
+
+  /** Lays the page out at another width for one picture, then gives it its own size and place back. */
+  private screenshotAtWidth(input: {
+    name: string;
+    pageId: PageId;
+    outputPath?: string | undefined;
+    width: number;
+    top?: number | undefined;
+  }): Promise<z.infer<typeof ScreenshotResultSchema>> {
+    const phone = input.width < 700;
+    const metrics = {
+      width: input.width,
+      height: 900,
+      deviceScaleFactor: phone ? 2 : 1,
+      mobile: phone,
+    };
+    const script = wrapResultEmit(`
+const { writeFile } = await import("node:fs/promises");
+const task = await useTaskSpace(${JSON.stringify(input.name)});
+const page = task.page(${JSON.stringify(input.pageId)});
+const outputPath = ${JSON.stringify(input.outputPath?.replaceAll("\\", "/") ?? null)};
+const placeBefore = await page.evaluate(() => scrollY);
+let bytes;
+let pageHeight;
+try {
+  await page.cdp("Emulation.setDeviceMetricsOverride", ${JSON.stringify(metrics)});
+  pageHeight = await page.evaluate(async (top) => {
+    const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+    await pause(150);
+    scrollTo({ top, behavior: "instant" });
+    // Pictures that load only when they come into view get up to three seconds.
+    for (let waited = 0; waited < 3000; waited += 150) {
+      await pause(150);
+      const loading = [...document.images].some((image) => {
+        const box = image.getBoundingClientRect();
+        return !image.complete && box.bottom > 0 && box.top < innerHeight;
+      });
+      if (!loading) break;
+    }
+    return document.documentElement.scrollHeight;
+  }, ${JSON.stringify(input.top ?? 0)});
+  // page.screenshot() would shrink a phone's sharper picture to half its size.
+  const { data } = await page.cdp("Page.captureScreenshot", { format: "png" });
+  bytes = Buffer.from(data, "base64");
+} finally {
+  await page.cdp("Emulation.clearDeviceMetricsOverride");
+  await page.evaluate((top) => scrollTo({ top, behavior: "instant" }), placeBefore);
+}
+if (bytes.byteLength > ${MAX_SCREENSHOT_BYTES}) {
+  throw new Error("Screenshot exceeded ${MAX_SCREENSHOT_BYTES} bytes (" + bytes.byteLength + " bytes)");
+}
+if (outputPath !== null) await writeFile(outputPath, bytes);
+const __result = {
+  data: bytes.toString("base64"),
+  mimeType: "image/png",
+  sizeBytes: bytes.byteLength,
+  pageHeight,
+  ...(outputPath !== null ? { path: outputPath } : {}),
 };
 `);
     return this.runScript(script, ScreenshotResultSchema);

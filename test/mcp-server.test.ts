@@ -95,6 +95,19 @@ describe("MCP server tool round-trip", () => {
       assert.ok(!(shotContent[1]?.text ?? "").includes(shotContent[0]?.data ?? ""));
       assert.equal((shot.structuredContent as { mimeType: string }).mimeType, "image/png");
 
+      const phoneShot = await client.callTool({
+        name: "page_screenshot",
+        arguments: { sessionId, pageId, width: 390, top: 5 },
+      });
+      assert.equal((phoneShot.structuredContent as { pageHeight: number }).pageHeight, 3905);
+      for (const bad of [{ width: 100 }, { width: 390.5 }, { width: 5000 }, { top: 800 }]) {
+        const refused = await client.callTool({
+          name: "page_screenshot",
+          arguments: { sessionId, pageId, ...bad },
+        });
+        assert.equal(refused.isError, true, JSON.stringify(bad));
+      }
+
       const tmpDir = await mkdtemp(join(tmpdir(), "ego-mcp-test-"));
       const localFile = join(tmpDir, "resume.pdf");
       await writeFile(localFile, "%PDF-1.4 test");

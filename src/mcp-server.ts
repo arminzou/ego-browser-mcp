@@ -273,7 +273,8 @@ export function createMcpServer(options: CreateMcpServerOptions): McpServer {
     "page_screenshot",
     {
       title: "Screenshot page",
-      description: "Capture a PNG screenshot of a page and return it as an MCP image block.",
+      description:
+        "Capture a PNG screenshot of a page and return it as an MCP image block. To see another layout, such as a phone's, pass width: the picture is 900 CSS pixels high and starts at top, the result reports pageHeight, and the page goes back to its own size.",
       inputSchema: PageScreenshotParamsSchema,
     },
     async (args) => {
@@ -289,6 +290,7 @@ export function createMcpServer(options: CreateMcpServerOptions): McpServer {
           mimeType: result.mimeType,
           sizeBytes: result.sizeBytes,
           ...(result.path !== undefined ? { path: result.path } : {}),
+          ...(result.pageHeight !== undefined ? { pageHeight: result.pageHeight } : {}),
         };
         return {
           content: [

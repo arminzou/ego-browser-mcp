@@ -33,7 +33,7 @@ MCP Client
 | `page_type` | Fill an input matching a ref or selector |
 | `page_press` | Press a keyboard key or shortcut |
 | `page_scroll` | Scroll with mouse wheel deltas |
-| `page_screenshot` | Capture a PNG screenshot and return an inline MCP image block (max 5 MiB) |
+| `page_screenshot` | Capture a PNG screenshot and return an inline MCP image block (max 5 MiB). `width` shows another layout, such as 390 for a phone, starting at `top` |
 | `page_upload` | Transfer a file from an allowed `--upload-dir` on the agent host (max 5 MiB) to a session temp dir and upload via `input` or `chooser` |
 
 ## Commands

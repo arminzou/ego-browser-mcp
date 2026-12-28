@@ -305,11 +305,35 @@ export const PageScrollParamsSchema = z.strictObject({
   label: z.string().trim().min(1).max(120).optional(),
 });
 
-export const PageScreenshotParamsSchema = z.strictObject({
-  sessionId: SessionIdSchema,
-  pageId: PageIdSchema,
-  outputPath: z.string().trim().min(1).max(1024).optional(),
-});
+export const PageScreenshotParamsSchema = z
+  .strictObject({
+    sessionId: SessionIdSchema,
+    pageId: PageIdSchema,
+    outputPath: z.string().trim().min(1).max(1024).optional(),
+    width: z
+      .number()
+      .int()
+      .min(320)
+      .max(1920)
+      .optional()
+      .describe("Lay the page out at this width in CSS pixels for this picture only. 390 is a phone."),
+    top: z
+      .number()
+      .int()
+      .min(0)
+      .max(1_000_000)
+      .optional()
+      .describe("With width: where the picture starts, in CSS pixels from the top of the page. Default 0."),
+  })
+  .superRefine((value, ctx) => {
+    if (value.top !== undefined && value.width === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["top"],
+        message: "top needs width; without width, use page_scroll",
+      });
+    }
+  });
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
@@ -418,6 +442,7 @@ export const PageScreenshotResultSchema = z.strictObject({
   mimeType: z.literal("image/png"),
   sizeBytes: z.number().int().positive().max(MAX_SCREENSHOT_BYTES),
   path: z.string().min(1).optional(),
+  pageHeight: z.number().int().nonnegative().optional(),
 });
 
 export const RpcResultSchemas = {
