@@ -4,10 +4,29 @@ import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createMcpServer } from "../mcp-server.js";
 import { LoopbackTcpTransportClient } from "../transport.js";
+import { VERSION } from "../version.js";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 47831;
 const DEFAULT_TIMEOUT_MS = 30_000;
+
+const HELP = `Usage: ego-browser-mcp [options]
+
+Runs the MCP server on stdin and stdout. MCP clients start it for you.
+It connects to an ego-browser-worker on this machine or through an SSH tunnel.
+
+Options:
+  --host <address>     Worker address, loopback only (default ${DEFAULT_HOST})
+                       Environment: EGO_MCP_WORKER_HOST
+  --port <number>      Worker port (default ${DEFAULT_PORT})
+                       Environment: EGO_MCP_WORKER_PORT
+  --timeout-ms <ms>    Time limit for each request (default ${DEFAULT_TIMEOUT_MS})
+                       Environment: EGO_MCP_TIMEOUT_MS
+  --upload-dir <path>  Absolute path of a folder page_upload may read from.
+                       Repeat for more folders. Without it, uploads are off.
+  -h, --help           Show this help
+  --version            Show the version
+`;
 
 function parsePositiveInt(raw: string, label: string): number {
   const num = Number(raw);
@@ -24,17 +43,29 @@ async function main(): Promise<void> {
       port: { type: "string" },
       "timeout-ms": { type: "string" },
       "upload-dir": { type: "string", multiple: true },
+      help: { type: "boolean", short: "h" },
+      version: { type: "boolean" },
     },
     strict: true,
   });
 
-  const host = values.host ?? process.env["EGO_MCP_WORKER_HOST"] ?? DEFAULT_HOST;
+  if (values.help) {
+    process.stdout.write(HELP);
+    return;
+  }
+  if (values.version) {
+    process.stdout.write(`${VERSION}\n`);
+    return;
+  }
+
+  // `||` on environment variables: MCP clients and shells often pass an unset one as "".
+  const host = values.host ?? (process.env["EGO_MCP_WORKER_HOST"] || DEFAULT_HOST);
   const port = parsePositiveInt(
-    values.port ?? process.env["EGO_MCP_WORKER_PORT"] ?? String(DEFAULT_PORT),
+    values.port ?? (process.env["EGO_MCP_WORKER_PORT"] || String(DEFAULT_PORT)),
     "port",
   );
   const timeoutMs = parsePositiveInt(
-    values["timeout-ms"] ?? process.env["EGO_MCP_TIMEOUT_MS"] ?? String(DEFAULT_TIMEOUT_MS),
+    values["timeout-ms"] ?? (process.env["EGO_MCP_TIMEOUT_MS"] || String(DEFAULT_TIMEOUT_MS)),
     "timeout-ms",
   );
 

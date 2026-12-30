@@ -1,7 +1,22 @@
 {
   "name": "ego-browser-mcp",
   "version": "0.1.0",
-  "description": "Shape B MCP adapter for ego-browser over a loopback reverse-SSH transport",
+  "description": "MCP server that lets AI agents control the ego lite browser on your desktop, on the same machine or over SSH",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ego-lite",
+    "ego-browser",
+    "browser-automation",
+    "ai-agents",
+    "ssh-tunnel"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arminzou/ego-browser-mcp.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
@@ -14,15 +29,17 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "README.md",
-    "docs"
+    "docs",
+    "scripts/start-desktop.ps1"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "test": "tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js",
     "smoke": "npm run build && node scripts/smoke.mjs",

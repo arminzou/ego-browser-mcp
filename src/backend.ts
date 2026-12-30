@@ -228,7 +228,7 @@ export class EgoBrowserCliBackend implements BrowserBackend {
   private readonly runner: ScriptRunner;
 
   constructor(options: EgoBrowserCliBackendOptions = {}) {
-    this.command = options.command ?? process.env["EGO_BROWSER_BIN"] ?? "ego-browser";
+    this.command = options.command ?? (process.env["EGO_BROWSER_BIN"] || "ego-browser");
     if (options.serverName !== undefined) {
       if (!SERVER_NAME_RE.test(options.serverName)) {
         throw new ProtocolError(

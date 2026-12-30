@@ -33,6 +33,33 @@ describe("EgoBrowserCliBackend", () => {
     assert.match(calls[0]?.script ?? "", /createTaskSpace\("team \\"quoted\\"\\nspace"\)/);
   });
 
+  it("treats an empty EGO_BROWSER_BIN as unset and honors a set one", async () => {
+    const before = process.env["EGO_BROWSER_BIN"];
+    try {
+      for (const [value, expected] of [
+        ["", "ego-browser"],
+        ["/opt/ego-browser", "/opt/ego-browser"],
+      ] as const) {
+        process.env["EGO_BROWSER_BIN"] = value;
+        let command = "";
+        const backend = new EgoBrowserCliBackend({
+          runner: async (input) => {
+            command = input.command;
+            return { stdout: '__EGO_MCP_RESULT__:{"ok":true}', stderr: "", exitCode: 0 };
+          },
+        });
+        await backend.closeSession({ sessionId: createSessionId(), name: "s1" });
+        assert.equal(command, expected);
+      }
+    } finally {
+      if (before === undefined) {
+        delete process.env["EGO_BROWSER_BIN"];
+      } else {
+        process.env["EGO_BROWSER_BIN"] = before;
+      }
+    }
+  });
+
   it("normalizes Windows screenshot paths and rejects invalid server names", async () => {
     assert.throws(
       () => new EgoBrowserCliBackend({ serverName: "bad name!" }),
@@ -170,7 +197,7 @@ describe("EgoBrowserCliBackend", () => {
       name: "s1",
       pageId: pid,
       target: "input[type=file]",
-      stagedFilePath: "C:\\temp\\resume.pdf",
+      stagedFilePath: "C:\\temp\\report.pdf",
       mode: "input",
     });
     await backend.upload({
@@ -178,13 +205,13 @@ describe("EgoBrowserCliBackend", () => {
       name: "s1",
       pageId: pid,
       target: "button.upload",
-      stagedFilePath: "C:\\temp\\resume.pdf",
+      stagedFilePath: "C:\\temp\\report.pdf",
       mode: "chooser",
     });
 
-    assert.match(scripts[0] ?? "", /page\.setInputFiles\("input\[type=file\]", \["C:\/temp\/resume\.pdf"\]\)/);
+    assert.match(scripts[0] ?? "", /page\.setInputFiles\("input\[type=file\]", \["C:\/temp\/report\.pdf"\]\)/);
     assert.match(scripts[1] ?? "", /page\.waitForFileChooser/);
-    assert.match(scripts[1] ?? "", /chooser\.setFiles\("C:\/temp\/resume\.pdf"\)/);
+    assert.match(scripts[1] ?? "", /chooser\.setFiles\("C:\/temp\/report\.pdf"\)/);
   });
 
   it("surfaces backend failures as BACKEND_ERROR and malformed results as PROTOCOL_ERROR", async () => {

@@ -1,7 +1,7 @@
 param(
   [string]$HostAddress = '127.0.0.1',
-  [int]$Port = 18731,
-  [string]$SshTarget = 'agent',
+  [int]$Port = 47831,
+  [string]$SshTarget = '',
   [int]$RemotePort = 0,
   [string]$EgoServerName = '',
   [string]$LogFile = (Join-Path $env:LOCALAPPDATA 'ego-browser-mcp\desktop.log'),
@@ -9,6 +9,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Not a Mandatory parameter: its prompt would wait forever in a hidden window.
+if (-not $SshTarget) {
+  throw 'Pass -SshTarget: the SSH host to open the tunnel to, such as user@agent-host.'
+}
 
 if ($RemotePort -le 0) {
   $RemotePort = $Port

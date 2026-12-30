@@ -86,11 +86,11 @@ describe("protocol IDs and boundaries", () => {
     const ok = parseRpcResult("page.upload", {
       sessionId: "s-1",
       pageId: "p1",
-      fileName: "armin-resume.pdf",
+      fileName: "report.pdf",
       sizeBytes: 1024,
       mode: "input",
     });
-    assert.equal(ok.fileName, "armin-resume.pdf");
+    assert.equal(ok.fileName, "report.pdf");
 
     for (const bad of ["../secret.pdf", "a/b.pdf", "a\\b.pdf", "CON.pdf", ""]) {
       assert.throws(

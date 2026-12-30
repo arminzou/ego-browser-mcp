@@ -1,6 +1,6 @@
 # ego-browser-mcp
 
-Shape B MCP adapter for `ego-browser`:
+MCP adapter for `ego-browser`:
 
 `MCP client -> stdio MCP server (agent host) -> reverse-SSH loopback tunnel (127.0.0.1) -> desktop worker -> ego-browser CLI`
 

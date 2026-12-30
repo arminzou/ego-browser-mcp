@@ -1,96 +1,139 @@
-# Setup (Shape B over Reverse SSH)
+# Setup guide
 
-Shape B keeps `ego-browser` on your desktop machine and exposes only a loopback TCP socket forwarded over SSH to the host running your MCP client.
+This guide connects an agent on one machine to ego lite on your desktop. If both are on the same machine, the [quick start](../README.md#quick-start-on-one-machine) is enough; come back here for [settings](#settings) and [troubleshooting](#troubleshooting).
 
-## 1. Prerequisites
+Two machines are involved:
 
-- Desktop host (Windows or macOS):
-  - Node.js >= 22
-  - `ego-browser` installed and available on `PATH` (or set `EGO_BROWSER_BIN`)
-- Agent host:
-  - Node.js >= 22
-  - SSH access from the desktop host
+- **Desktop:** the macOS or Windows computer with ego lite.
+- **Agent host:** the machine where your MCP client runs, such as a Linux server.
 
-Build the package on each host where its binary runs:
+## Before you start
+
+- On the desktop, install [ego lite](https://github.com/citrolabs/ego-lite) and finish its first-run setup. In a new terminal, `ego-browser nodejs -e "console.log('ready')"` should print `ready`.
+- Install Node.js 22 or newer on both machines.
+- Make sure the desktop can connect to the agent host with `ssh`. The agent host does not need to reach the desktop.
+- Read [Security](../README.md#security). Anyone who can log in to the agent host can use the browser through the tunnel.
+
+## 1. Build on both machines
 
 ```bash
-npm install
+git clone https://github.com/arminzou/ego-browser-mcp.git
+cd ego-browser-mcp
+npm ci
 npm run build
 ```
 
-## 2. Start the desktop worker (desktop host)
+The npm package named `ego-browser-mcp` is a different project, so do not use `npm install ego-browser-mcp` or `npx`.
 
-The worker binds strictly to loopback (`127.0.0.1` by default) and refuses non-loopback addresses such as `0.0.0.0` or `::`.
-
-```bash
-node dist/bin/worker.js --host 127.0.0.1 --port 47831
-```
-
-Optional flags and environment variables:
-
-| Flag | Env var | Default | Notes |
-| --- | --- | --- | --- |
-| `--host` | `EGO_WORKER_HOST` | `127.0.0.1` | Loopback only (`127.0.0.1`, `::1`, `localhost`) |
-| `--port` | `EGO_WORKER_PORT` | `47831` | Local TCP port |
-| `--ego-server-name` | `EGO_SERVER_NAME` | unset | Passed as `--ego-server-name=<name>` to `ego-browser` |
-| `--timeout-ms` | `EGO_MCP_TIMEOUT_MS` | `30000` | Per-command timeout in ms |
-| (env only) | `EGO_BROWSER_BIN` | `ego-browser` | Override CLI binary without hardcoding private paths |
-
-## 3. Forward the loopback socket over reverse SSH (desktop host)
+## 2. Start the worker on the desktop
 
 ```bash
-ssh -N -R 127.0.0.1:47831:127.0.0.1:47831 <user>@<agent-host>
+node dist/bin/worker.js
 ```
 
-Keep `GatewayPorts no` on the SSH server so the forwarded port stays bound to loopback on `<agent-host>`.
+Leave it running. It listens on `127.0.0.1:47831` and refuses addresses that other machines could reach.
 
-### Optional: Windows logon supervisor
+## 3. Open the tunnel from the desktop
 
-On Windows, `scripts/start-desktop.ps1` starts both the worker and reverse SSH tunnel hidden, logs to `%LOCALAPPDATA%\ego-browser-mcp\desktop.log`, and restarts either process with backoff if it exits:
+In a second terminal on the desktop:
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\path\to\ego-browser-mcp\scripts\start-desktop.ps1 -Port 18731 -SshTarget agent
+```bash
+ssh -N -o ExitOnForwardFailure=yes -R 127.0.0.1:47831:127.0.0.1:47831 user@agent-host
 ```
 
-Register it as an **interactive, non-elevated** logon scheduled task (`RunLevel Limited`) so `ego-browser` runs inside your desktop session rather than an elevated or Session 0 context.
+Now port 47831 on the agent host leads to the worker. Leave this running too. It prints nothing while it works.
 
-## 4. Configure the MCP server (agent host)
+Keep `GatewayPorts no`, the default, in the agent host's SSH server settings. With `GatewayPorts yes`, the port would be open to the network.
 
-Point your MCP client at `dist/bin/mcp-server.js` using stdio transport:
+## 4. Configure the MCP client on the agent host
 
 ```json
 {
   "mcpServers": {
     "ego-browser": {
       "command": "node",
-      "args": [
-        "/path/to/ego-browser-mcp/dist/bin/mcp-server.js",
-        "--host", "127.0.0.1",
-        "--port", "47831",
-        "--upload-dir", "/path/to/uploads"
-      ]
+      "args": ["/absolute/path/to/ego-browser-mcp/dist/bin/mcp-server.js"]
     }
   }
 }
 ```
 
-`--upload-dir` takes an absolute path and can be repeated. `page_upload` is disabled when it is not set.
+To allow uploads, add a folder on the agent host. Repeat the flag for more folders:
 
-Environment variable equivalents for the other flags: `EGO_MCP_WORKER_HOST`, `EGO_MCP_WORKER_PORT`, `EGO_MCP_TIMEOUT_MS`.
-
-## 5. Verify without touching a live browser
-
-```bash
-npm run check
+```json
+"args": [
+  "/absolute/path/to/ego-browser-mcp/dist/bin/mcp-server.js",
+  "--upload-dir", "/home/you/browser-uploads"
+]
 ```
 
-This runs TypeScript checking, unit/behavior tests with a fake backend, protocol self-checks, a public-bind refusal check on `dist/bin/worker.js`, and a full 13-tool stdio round-trip against `dist/bin/mcp-server.js`.
+## 5. Try it
 
-## Security notes
+Restart the client and ask your agent:
 
-- Never expose the worker port on a public interface or disable SSH loopback binding.
-- On a multi-user agent host, any local user able to reach `127.0.0.1:47831` can talk to the forwarded worker socket; use a dedicated host/account or add shared-secret authentication before sharing the host.
-- `page_screenshot` returns an inline MCP `image` content block (`image/png`, max 5 MiB) and deletes its temporary file on the desktop host unless `outputPath` is set.
-- `page_upload` only reads files inside an `--upload-dir`. It resolves symlinks first and rejects hidden files and directories such as `.env` and `.git`. An agent that also has shell access can still copy other files into an allowed directory.
-- `page_upload` reads a local file on the agent host (max 5 MiB), stages it in a per-session temp directory on the desktop host, and deletes that directory when `session_close` runs.
-- Live `ego-browser` interaction (including `session_handoff` / `session_resume` takeover) should be smoke-tested interactively on the target desktop before relying on it in unattended runs.
+> Use ego-browser to open https://example.com, tell me the main heading, show me a screenshot, then close the session.
+
+The page opens on your desktop, in a Space of its own.
+
+## Start automatically on Windows
+
+`scripts/start-desktop.ps1` runs the worker and the tunnel, and restarts either one if it stops. `-SshTarget` is required:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\tools\ego-browser-mcp\scripts\start-desktop.ps1 -SshTarget user@agent-host
+```
+
+- SSH must connect without asking for anything, so set up a key and connect once by hand first.
+- Keep the project in a folder without spaces in its path.
+- To run it at logon, create a task in Task Scheduler that runs only when you are logged on, without highest privileges. ego lite needs your normal desktop session.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `-SshTarget` | none, required | SSH host to open the tunnel to |
+| `-Port` | `47831` | Worker port on the desktop |
+| `-RemotePort` | same as `-Port` | Port on the agent host |
+| `-HostAddress` | `127.0.0.1` | Worker address |
+| `-EgoServerName` | not set | Passed to the worker as `--ego-server-name` |
+| `-LogFile` | `%LOCALAPPDATA%\ego-browser-mcp\desktop.log` | Log file |
+| `-CheckIntervalSeconds` | `5` | How often to check both processes |
+
+## Settings
+
+A flag wins over its environment variable. An empty environment variable counts as not set. Both programs also accept `--help` and `--version`.
+
+**Worker** (`dist/bin/worker.js`)
+
+| Flag | Environment variable | Default | Meaning |
+| --- | --- | --- | --- |
+| `--host` | `EGO_WORKER_HOST` | `127.0.0.1` | `127.0.0.1`, `::1` or `localhost` |
+| `--port` | `EGO_WORKER_PORT` | `47831` | `0` picks a free port and prints it |
+| `--ego-server-name` | `EGO_SERVER_NAME` | not set | Passed on to `ego-browser` |
+| `--timeout-ms` | `EGO_MCP_TIMEOUT_MS` | `30000` | Time limit for each browser command |
+| none | `EGO_BROWSER_BIN` | `ego-browser` | Program to run, if it is not on `PATH` |
+
+**MCP server** (`dist/bin/mcp-server.js`)
+
+| Flag | Environment variable | Default | Meaning |
+| --- | --- | --- | --- |
+| `--host` | `EGO_MCP_WORKER_HOST` | `127.0.0.1` | `127.0.0.1`, `::1` or `localhost` |
+| `--port` | `EGO_MCP_WORKER_PORT` | `47831` | Port of the worker or tunnel |
+| `--timeout-ms` | `EGO_MCP_TIMEOUT_MS` | `30000` | Time limit for each request |
+| `--upload-dir` | none | uploads off | Absolute path of a folder to allow; repeatable |
+
+## Where files go
+
+- **Screenshots** are returned to the agent. The temporary file on the desktop is deleted, unless the agent sets `outputPath`. Then the file stays at that path on the desktop.
+- **Uploads** are copied from the agent host to `ego-mcp-uploads` in the desktop's temporary folder, then given to the page. `session_close` deletes the session's copies. If the worker stops first, they stay until you delete them.
+
+Links that lead out of an allowed upload folder are refused, and so are hidden files and folders such as `.env` and `.git`.
+
+## Troubleshooting
+
+| Message or problem | What to do |
+| --- | --- |
+| `Failed to connect to worker` | Check that the worker is running. For a remote agent, check that the tunnel is too, and that the ports match. |
+| `EADDRINUSE` when the worker starts | Another program, perhaps a second worker, uses the port. Stop it or choose another `--port`. |
+| `remote port forwarding failed` from `ssh` | The port is taken on the agent host, often by an old tunnel. Stop that one or choose another port. |
+| `Failed to spawn "ego-browser"` | Open a new terminal after installing ego lite, or set `EGO_BROWSER_BIN` to the full path. |
+| `SESSION_NOT_FOUND` | The worker was restarted and forgot its sessions. Create a new one. Old tabs may still be open in ego lite. |
+| `page_upload is disabled` | Add `--upload-dir` to the MCP client configuration. |

@@ -44,7 +44,7 @@ export function assertLoopbackHost(host: string): string {
   if (!isLoopbackHost(normalized)) {
     throw new ProtocolError(
       "INVALID_REQUEST",
-      `Refusing non-loopback host "${host}". Shape B only allows 127.0.0.1, ::1, or localhost behind reverse SSH.`,
+      `Refusing non-loopback host "${host}". Only 127.0.0.1, ::1, and localhost are allowed; use an SSH tunnel to reach another machine.`,
     );
   }
   return normalized;

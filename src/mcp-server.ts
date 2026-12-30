@@ -23,6 +23,7 @@ import {
   type RpcResultMap,
 } from "./protocol.js";
 import type { RpcRequestOf, RpcTransport } from "./transport.js";
+import { VERSION } from "./version.js";
 
 export interface CreateMcpServerOptions {
   readonly transport: RpcTransport;
@@ -88,7 +89,7 @@ export function createMcpServer(options: CreateMcpServerOptions): McpServer {
   const { transport, uploadDirs = [] } = options;
   const server = new McpServer({
     name: options.name ?? "ego-browser-mcp",
-    version: options.version ?? "0.1.0",
+    version: options.version ?? VERSION,
   });
 
   server.registerTool(

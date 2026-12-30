@@ -109,7 +109,7 @@ describe("MCP server tool round-trip", () => {
       }
 
       const tmpDir = await mkdtemp(join(tmpdir(), "ego-mcp-test-"));
-      const localFile = join(tmpDir, "resume.pdf");
+      const localFile = join(tmpDir, "report.pdf");
       await writeFile(localFile, "%PDF-1.4 test");
       try {
         const uploaded = await client.callTool({
@@ -117,7 +117,7 @@ describe("MCP server tool round-trip", () => {
           arguments: { sessionId, pageId, target: "input[type=file]", filePath: localFile },
         });
         assert.notEqual(uploaded.isError, true);
-        assert.equal((uploaded.structuredContent as { fileName: string }).fileName, "resume.pdf");
+        assert.equal((uploaded.structuredContent as { fileName: string }).fileName, "report.pdf");
         const stagedPath = backend.uploadedPaths[0];
         assert.ok(stagedPath);
         assert.equal(await readFile(stagedPath, "utf8"), "%PDF-1.4 test");
